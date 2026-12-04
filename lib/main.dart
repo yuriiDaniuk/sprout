@@ -3,6 +3,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 
 import 'app.dart';
+import 'core/services/cloud_plant_services.dart';
+import 'features/plants/data/firestore_plant_store.dart';
 import 'firebase_options.dart';
 import 'core/services/analytics_service.dart';
 import 'core/services/crash_reporting_service.dart';
@@ -23,6 +25,7 @@ class SproutBootstrap extends StatefulWidget {
 class _SproutBootstrapState extends State<SproutBootstrap> {
   late Future<FirebaseAuthRepository> _startup;
   FirebaseAuthRepository? _repository;
+  FirestorePlantStore? _plantStore;
   @override
   void initState() {
     super.initState();
@@ -37,6 +40,7 @@ class _SproutBootstrapState extends State<SproutBootstrap> {
     if (const bool.fromEnvironment('CRASHLYTICS_TEST')) {
       await CrashReportingService.sendTestError();
     }
+    _plantStore ??= createCloudPlantStore();
     return _repository = FirebaseAuthRepository();
   }
 
@@ -54,6 +58,7 @@ class _SproutBootstrapState extends State<SproutBootstrap> {
       if (repository != null) {
         return SproutApp(
           auth: repository,
+          plantStore: _plantStore!,
           analytics: AnalyticsService(FirebaseAnalytics.instance),
         );
       }

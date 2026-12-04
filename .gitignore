@@ -54,3 +54,7 @@ app.*.map.json
 *.p12
 *.p8
 *.mobileprovision
+
+# Laboratory 6 local migration backups and temporary emulator dependencies
+/tmp/lab6-before-migration*/
+/tmp/lab6-rules/

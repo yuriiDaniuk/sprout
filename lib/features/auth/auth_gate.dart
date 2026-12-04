@@ -1,3 +1,9 @@
+import 'package:provider/provider.dart';
+
+import '../plants/state/plants_model.dart';
+import '../plants/data/firestore_plant_store.dart';
+import 'data/auth_repository.dart';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -11,10 +17,8 @@ class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
   @override
   Widget build(BuildContext context) {
-    final repository = AuthScope.of(context).repository;
-    return ListenableBuilder(
-      listenable: repository,
-      builder: (context, _) {
+    return Consumer<AuthRepository>(
+      builder: (context, repository, _) {
         if (repository.initializing) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
@@ -22,14 +26,21 @@ class AuthGate extends StatelessWidget {
         }
         final user = repository.currentUser;
         // Changing identity replaces the entire nested route stack, including pushed forms.
-        return _AuthNavigator(key: ValueKey(user?.uid ?? 'signed-out'));
+        return ChangeNotifierProvider<PlantsModel>(
+          key: ValueKey(user?.uid ?? 'signed-out'),
+          create: (context) => PlantsModel(
+            context.read<FirestorePlantStore>(),
+            user?.uid ?? 'signed-out',
+          ),
+          child: const _AuthNavigator(),
+        );
       },
     );
   }
 }
 
 class _AuthNavigator extends StatefulWidget {
-  const _AuthNavigator({super.key});
+  const _AuthNavigator();
 
   @override
   State<_AuthNavigator> createState() => _AuthNavigatorState();
@@ -69,10 +80,8 @@ class _AuthLandingState extends State<_AuthLanding> {
 
   @override
   Widget build(BuildContext context) {
-    final repository = AuthScope.of(context).repository;
-    return ListenableBuilder(
-      listenable: repository,
-      builder: (context, _) {
+    return Consumer<AuthRepository>(
+      builder: (context, repository, _) {
         final user = repository.currentUser;
         if (user == null) return const LoginScreen();
         // Firebase can publish the name before the photo request completes.

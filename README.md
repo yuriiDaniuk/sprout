@@ -1,6 +1,6 @@
 # Sprout
 
-Plant care assistant built with Flutter for iOS 15.0+. Laboratory No. 4 adds Firebase Authentication, Analytics and Crashlytics to the interface from No. 3. The interface uses bundled Manrope, Figma SVGs, Navigator/CupertinoPageRoute and StatefulWidget/setState.
+Plant care assistant built with Flutter for iOS 15.0+. The current laboratory 6 version uses Firebase Authentication, Cloud Firestore, Supabase Storage and Provider. The interface uses bundled Manrope, Figma SVGs and Navigator/CupertinoPageRoute.
 
 Public repository: https://github.com/yuriiDaniuk/sprout, branch `main`.
 
@@ -71,3 +71,27 @@ Widget tests cover validation, request errors/loading, session routing, profile 
 On 2026-10-19, analysis passed with no issues and all 30 tests passed. Real registration, password change, reset email, session restoration, profile updates, Analytics DebugView and the controlled Crashlytics report were confirmed. Real device network disconnection has not been manually verified; repository error handling and retries are covered by automated tests.
 
 The No. 4 report is outside the current implementation scope.
+
+## Laboratory 5 — local plants and Provider
+
+Home starts with an empty catalogue. Use + to create a plant, choose a bundled photo or a JPEG/PNG from the gallery (up to 10 MB), and set a watering interval of 1–365 days. Tap a plant to view care rules/history, log today's watering or plan/edit/delete watering records. Edit Plant also offers deletion of the plant and its history. One completed watering per plant/calendar day is allowed; completed future records are rejected. New plants are due today, then the next due date follows the latest completed watering and current interval. Overdue plants remain due.
+
+Provider supplies the authentication repository, per-form AuthOperation loading/error state and per-account PlantsModel. Local UI state still uses StatefulWidget. PlantStore separates persistence from state; FilePlantStore writes versioned JSON atomically under Documents/sprout/<encoded Firebase UID>/plants.json and keeps imported photos in that account's photos directory. Logout clears the visible session, while local files remain available on the next login to the same account. This paragraph describes the laboratory 5 checkpoint. The laboratory 6 runtime below uses cloud persistence. Firebase manages its own credentials.
+
+Run `flutter analyze`, `flutter test`, then `flutter devices` and `flutter run -d <device-id>`. The gallery uses the iOS system picker; camera access is not used. See LAB5_PLAN.md for decisions and validation evidence.
+
+## Laboratory 6 — cloud data and photographs
+
+The normal entry point uses Firestore in Firebase project sprout-a6523 (europe-west3) and the private plant-photos bucket in Supabase project biscpectalwstcqkjano, organization KPP (eu-central-1). Firebase Auth tokens identify the user in both services. Supabase accepts tokens from sprout-a6523 through its third-party authentication integration. Storage policies verify issuer, audience and the UID directory. Client configuration uses a publishable key.
+
+Plants and watering records live in users/{uid}/plants and users/{uid}/careLogs. PlantsModel subscribes to account changes through FirestorePlantStore. A transaction checks the account revision and applies changed documents. A stale save reloads the current catalogue and permits retry. PlantFormModel owns save/delete/photo progress and errors, and retains the selected photo and form inputs on failure.
+
+The running app reads plants and watering logs directly from Firestore and writes changes in transactions. Firestore disk persistence supports read-only offline catalogue viewing after a successful online load. On login, legacy per-account JSON and gallery files are migrated with verification before cleanup. Project backups are retained.
+
+The cloud implementation keeps the existing create/edit/delete, gallery selection, watering history and 15-second undo behavior. Replaced or removed images are deleted when unused, with persisted cleanup jobs available for retry. Bundled plant images remain application resources.
+
+Run the standard validation commands above. The live integration test exercises actual cloud services with temporary test accounts and verifies cloud saving, photo access, realtime updates and stale-save rejection:
+
+    flutter test integration_test/cloud_backend_test.dart -d <iOS-simulator-id>
+
+LAB6_PLAN.md records provisioning decisions and verification results. Firestore rules are in firestore.rules and Supabase Storage setup is in supabase/storage.sql.

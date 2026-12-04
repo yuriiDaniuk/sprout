@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    match /users/{uid} {
+      allow read: if owner(uid);
+      allow create, update: if owner(uid)
+        && request.resource.data.revision is int
+        && request.resource.data.revision >= 0;
+      match /plants/{id} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid)
+          && request.resource.data.id == id
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.species is string
+          && request.resource.data.species.size() > 0
+          && request.resource.data.interval is int
+          && request.resource.data.interval >= 1
+          && request.resource.data.interval <= 365
+          && request.resource.data.created is string
+          && request.resource.data.rules is string
+          && (request.resource.data.photo == null
+            || request.resource.data.photo.matches('assets/.*')
+            || request.resource.data.photo.matches(uid + '/.*'));
+      }
+      match /careLogs/{id} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid)
+          && request.resource.data.id == id
+          && request.resource.data.date is string
+          && request.resource.data.completed is bool
+          && existsAfter(/databases/$(database)/documents/users/$(uid)/plants/$(request.resource.data.plantId));
+      }
+      match /migrations/{id} {
+        allow read, write: if owner(uid);
+      }
+    }
+  }
+}

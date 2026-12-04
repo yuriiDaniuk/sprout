@@ -1,3 +1,5 @@
+import 'support/memory_plant_store.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -59,7 +61,11 @@ Future<void> start(
       home: MediaQuery(
         data: MediaQueryData.fromView(tester.view)
             .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: SproutApp(auth: auth, analytics: analytics),
+        child: SproutApp(
+          auth: auth,
+          analytics: analytics,
+          plantStore: MemoryPlantStore(),
+        ),
       ),
     ),
   );

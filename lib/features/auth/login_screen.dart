@@ -1,3 +1,7 @@
+import 'package:provider/provider.dart';
+
+import 'state/auth_operation.dart';
+
 import 'package:flutter/cupertino.dart';
 
 import '../../core/widgets/auth_links.dart';
@@ -44,7 +48,15 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) =>
+      ChangeNotifierProvider<AuthOperation>.value(
+        value: operation,
+        child: Consumer<AuthOperation>(
+          builder: (context, _, _) => _content(context),
+        ),
+      );
+
+  Widget _content(BuildContext context) => PopScope(
     canPop: !busy,
     child: AbsorbPointer(
       absorbing: busy,

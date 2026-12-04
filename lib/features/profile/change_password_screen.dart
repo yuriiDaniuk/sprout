@@ -1,3 +1,7 @@
+import 'package:provider/provider.dart';
+
+import '../auth/state/auth_operation.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/demo_message.dart';
@@ -52,7 +56,15 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen>
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) =>
+      ChangeNotifierProvider<AuthOperation>.value(
+        value: operation,
+        child: Consumer<AuthOperation>(
+          builder: (context, _, _) => _content(context),
+        ),
+      );
+
+  Widget _content(BuildContext context) => PopScope(
     canPop: !busy,
     child: Scaffold(
       body: SafeArea(

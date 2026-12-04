@@ -1,3 +1,10 @@
+import 'package:sprout/features/plants/domain/plant.dart';
+import 'package:provider/provider.dart';
+import 'package:sprout/features/auth/data/auth_repository.dart';
+import 'package:sprout/features/plants/state/plants_model.dart';
+
+import 'support/memory_plant_store.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -25,13 +32,16 @@ Future<void> start(
   WidgetTester tester,
   FakeAuthRepository auth, {
   Size size = const Size(402, 874),
+  MemoryPlantStore? plantStore,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
   addTearDown(tester.view.reset);
   addTearDown(auth.dispose);
-  await tester.pumpWidget(SproutApp(auth: auth));
+  await tester.pumpWidget(
+    SproutApp(auth: auth, plantStore: plantStore ?? MemoryPlantStore()),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -57,14 +67,21 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      AuthScope(
-        repository: auth,
-        analytics: AnalyticsService(),
-        child: const MaterialApp(home: SessionScreen()),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthRepository>.value(value: auth),
+          ChangeNotifierProvider(
+            create: (_) => PlantsModel(MemoryPlantStore(), auth.testUser.uid),
+          ),
+        ],
+        child: AuthScope(
+          repository: auth,
+          analytics: AnalyticsService(),
+          child: const MaterialApp(home: SessionScreen()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const ValueKey('watering-toggle')));
     await profile(tester);
     for (final name in ['Alex Green', 'Olena Green']) {
       await tap(tester, find.text('Edit Profile'));
@@ -241,9 +258,22 @@ void main() {
     tester,
   ) async {
     final auth = FakeAuthRepository();
-    await start(tester, auth);
+    final store = MemoryPlantStore();
+    store.data['test-user'] = PlantData(
+      plants: [
+        Plant(
+          id: 'fern',
+          name: 'Fern',
+          species: 'Boston',
+          interval: 7,
+          created: DateTime(2020),
+        ),
+      ],
+    );
+    await start(tester, auth, plantStore: store);
     await login(tester);
-    await tap(tester, find.byKey(const ValueKey('watering-toggle')));
+    expect(find.text('You have 1 plant to water today'), findsOneWidget);
+    await tap(tester, find.byKey(const ValueKey('water-fern')));
     await profile(tester);
     auth.publish(
       const AppUser(
@@ -256,17 +286,15 @@ void main() {
     await tap(tester, find.byTooltip('Back to Home'));
     expect(find.text('Hi, New'), findsOneWidget);
     expect(find.text('You have 0 plants to water today'), findsOneWidget);
-    await tap(tester, find.byKey(const ValueKey('watering-toggle')));
-    expect(find.text('You have 1 plant to water today'), findsOneWidget);
+    expect(find.text('You have 0 plants to water today'), findsOneWidget);
   });
 
   testWidgets(
-    'New identity resets local task and removes an open profile form',
+    'New identity clears pushed profile forms and opens an empty catalogue',
     (tester) async {
       final auth = FakeAuthRepository();
       await start(tester, auth);
       await login(tester);
-      await tap(tester, find.byKey(const ValueKey('watering-toggle')));
       await profile(tester);
       await tap(tester, find.text('Change Password'));
       auth.publish(
@@ -279,7 +307,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Hi, Other'), findsOneWidget);
       expect(field('Current Password'), findsNothing);
-      expect(find.text('You have 1 plant to water today'), findsOneWidget);
+      expect(find.text('You have 0 plants to water today'), findsOneWidget);
     },
   );
 
@@ -361,33 +389,6 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Plant placeholders and the user-adjusted plus remain functional',
-    (tester) async {
-      await start(tester, FakeAuthRepository());
-      await login(tester);
-      final add = find.byKey(const ValueKey('add-plant'));
-      expect(tester.getSize(add), const Size(44, 44));
-      expect(
-        tester.getRect(add).contains(tester.getCenter(find.text('+'))),
-        isTrue,
-      );
-      for (final key in [
-        'add-plant',
-        'plant-monstera',
-        'plant-snake-plant',
-        'plant-fiddle-leaf',
-        'plant-pothos',
-      ]) {
-        await tap(tester, find.byKey(ValueKey(key)));
-        expect(
-          find.text('This feature will be available in a later lab.'),
-          findsOneWidget,
-        );
-      }
-    },
-  );
-
   testWidgets('Avatar is a draft until Save Changes, and cancel discards it', (
     tester,
   ) async {
@@ -408,16 +409,6 @@ void main() {
     await tap(tester, find.text('Save Changes'));
     expect(auth.currentUser!.photoUrl, endsWith('/shareit-carrot.png'));
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Home scroll reveals lower cards', (tester) async {
-    await start(tester, FakeAuthRepository());
-    await login(tester);
-    final card = find.byKey(const ValueKey('plant-pothos'));
-    final before = tester.getTopLeft(card).dy;
-    await tester.dragFrom(const Offset(200, 600), const Offset(0, -180));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(card).dy, lessThan(before));
   });
 
   testWidgets('Incomplete restored profile requires completion before Home', (

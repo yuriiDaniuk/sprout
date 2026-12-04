@@ -1,9 +1,15 @@
+import 'package:provider/provider.dart';
+
+import '../auth/state/auth_operation.dart';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/sprout_theme.dart';
 import '../../core/widgets/sprout_icon.dart';
 import '../auth/auth_scope.dart';
+import '../auth/data/auth_repository.dart';
+import '../plants/state/plants_model.dart';
 import '../auth/auth_action.dart';
 import '../profile/edit_profile_screen.dart';
 import '../home/home_screen.dart';
@@ -19,9 +25,29 @@ class SessionScreen extends StatefulWidget {
 }
 
 class _SessionScreenState extends State<SessionScreen>
-    with AuthAction<SessionScreen> {
+    with AuthAction<SessionScreen>, WidgetsBindingObserver {
   int _tab = 0;
-  bool _watered = false;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Future.microtask(() {
+      if (mounted) context.read<PlantsModel>().load();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      context.read<PlantsModel>().refreshDay();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
   String get analyticsScreen => _tab == 0 ? 'home' : 'profile';
@@ -44,11 +70,17 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
-    final repository = AuthScope.of(context).repository;
-    return ListenableBuilder(
-      listenable: repository,
-      builder: (context, _) {
+  Widget build(BuildContext context) =>
+      ChangeNotifierProvider<AuthOperation>.value(
+        value: operation,
+        child: Consumer<AuthOperation>(
+          builder: (context, _, _) => _content(context),
+        ),
+      );
+
+  Widget _content(BuildContext context) {
+    return Consumer<AuthRepository>(
+      builder: (context, repository, _) {
         final user = repository.currentUser;
         if (user == null) return const SizedBox.shrink();
         return _buildSession(context, user);
@@ -63,11 +95,7 @@ class _SessionScreenState extends State<SessionScreen>
       child: IndexedStack(
         index: _tab,
         children: [
-          HomeScreen(
-            user: user,
-            watered: _watered,
-            onToggleWatering: () => setState(() => _watered = !_watered),
-          ),
+          HomeScreen(user: user),
           ProfileScreen(
             user: user,
             onHome: () => _select(0),

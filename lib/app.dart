@@ -1,3 +1,7 @@
+import 'package:provider/provider.dart';
+
+import 'features/plants/data/firestore_plant_store.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -13,8 +17,10 @@ class SproutApp extends StatelessWidget {
     super.key,
     required this.auth,
     this.analytics = const AnalyticsService(),
+    required this.plantStore,
   });
   final AuthRepository auth;
+  final FirestorePlantStore plantStore;
   final AnalyticsService analytics;
 
   @override
@@ -33,10 +39,16 @@ class SproutApp extends StatelessWidget {
         },
       ),
       theme: SproutTheme.light,
-      home: AuthScope(
-        repository: auth,
-        analytics: analytics,
-        child: const AuthGate(),
+      home: MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthRepository>.value(value: auth),
+          Provider<FirestorePlantStore>.value(value: plantStore),
+        ],
+        child: AuthScope(
+          repository: auth,
+          analytics: analytics,
+          child: const AuthGate(),
+        ),
       ),
     ),
   );

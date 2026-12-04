@@ -1,174 +1,202 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/sprout_theme.dart';
-import '../../core/widgets/demo_message.dart';
 import '../../core/widgets/sprout_icon.dart';
 import '../session/app_user.dart';
+import '../plants/domain/plant.dart';
+import '../plants/state/plants_model.dart';
+import '../plants/presentation/plant_form_screen.dart';
+import '../plants/presentation/plant_detail_screen.dart';
+import '../plants/presentation/plant_photo.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({
-    super.key,
-    required this.user,
-    required this.watered,
-    required this.onToggleWatering,
-  });
-
+  const HomeScreen({super.key, required this.user});
   final AppUser user;
-  final bool watered;
-  final VoidCallback onToggleWatering;
-
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    key: const PageStorageKey('home-scroll'),
-    padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Hi, ${user.firstName}',
-              style: sproutText(28, weight: FontWeight.w800),
+  Widget build(BuildContext context) {
+    final model = context.watch<PlantsModel>();
+    final due = model.duePlants;
+    final tasks = model.taskPlants;
+    return CustomScrollView(
+      key: const PageStorageKey('home-scroll'),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Hi, ${user.firstName}',
+                  style: sproutText(28, weight: FontWeight.w800),
+                ),
+                if (model.showingCachedCatalogue)
+                  const Text('Offline · Showing cached catalogue'),
+                const SizedBox(height: 4),
+                Text(
+                  'You have ${due.length} plant${due.length == 1 ? '' : 's'} to water today',
+                  style: sproutText(15, color: SproutColors.muted),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  "Today's Task",
+                  style: sproutText(18, weight: FontWeight.w700),
+                ),
+                const SizedBox(height: 12),
+                if (model.loading)
+                  const Center(child: CircularProgressIndicator())
+                else if (model.error != null) ...[
+                  Text(model.error!),
+                  TextButton(onPressed: model.load, child: const Text('Retry')),
+                ] else if (tasks.isEmpty)
+                  const Text('All caught up. No plants need watering today.'),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              'You have ${watered ? 0 : 1} plant${watered ? 's' : ''} to water today',
-              style: sproutText(
-                15,
-                weight: FontWeight.w500,
-                color: SproutColors.muted,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              "Today's Task",
-              style: sproutText(18, weight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-            _WateringTask(watered: watered, onToggle: onToggleWatering),
-            const SizedBox(height: 24),
-            SizedBox(
-              height: 44,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'My Plants',
-                    style: sproutText(18, weight: FontWeight.w700),
-                  ),
-                  _AddPlantButton(
-                    onPressed: () => showDemoMessage(context, laterLabMessage),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: EdgeInsets.zero,
-              itemCount: _plants.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                mainAxisExtent: 250,
-              ),
-              itemBuilder: (context, index) =>
-                  _PlantCard(plant: _plants[index]),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _WateringTask extends StatelessWidget {
-  const _WateringTask({required this.watered, required this.onToggle});
-
-  final bool watered;
-  final VoidCallback onToggle;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: SproutColors.softGreen,
-      border: Border.all(color: SproutColors.border),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Row(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Image.asset(
-            'assets/images/task-monstera.png',
-            width: 56,
-            height: 56,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
           ),
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Monstera Deliciosa',
-                style: sproutText(16, weight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  const SproutIcon('droplet-task'),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      watered ? 'Watered today' : 'Needs watering today',
-                      style: sproutText(
-                        13,
-                        weight: FontWeight.w500,
-                        color: SproutColors.muted,
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          sliver: SliverList.builder(
+            itemCount: tasks.length,
+            itemBuilder: (context, index) {
+              final plant = tasks[index];
+              final checked = model.canUndoWatering(plant.id);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: SproutColors.softGreen,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: SproutColors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 56,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: PlantPhoto(photo: plant.photo, height: 56),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              plant.name,
+                              style: sproutText(16, weight: FontWeight.w700),
+                            ),
+                            Text(
+                              checked
+                                  ? 'Watered. Tap the checkmark to undo.'
+                                  : 'Needs watering',
+                              style: sproutText(13, color: SproutColors.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        key: ValueKey('water-${plant.id}'),
+                        tooltip: checked
+                            ? 'Undo watering ${plant.name}'
+                            : 'Water ${plant.name}',
+                        onPressed: model.busy
+                            ? null
+                            : () async {
+                                final saved = checked
+                                    ? await model.undoWatering(plant.id)
+                                    : await model.water(plant);
+                                if (!saved && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Unable to save watering. Please retry.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        icon: Icon(
+                          checked
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
+                          color: SproutColors.green,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
+          sliver: SliverToBoxAdapter(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'My Plants',
+                  style: sproutText(18, weight: FontWeight.w700),
+                ),
+                if (!model.loading && model.error == null)
+                  _AddPlantButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      CupertinoPageRoute<void>(
+                        builder: (_) => const PlantFormScreen(),
                       ),
                     ),
                   ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 4),
-        Semantics(
-          label: 'Water Monstera Deliciosa',
-          checked: watered,
-          enabled: true,
-          onTap: onToggle,
-          excludeSemantics: true,
-          child: IconButton(
-            key: const ValueKey('watering-toggle'),
-            tooltip: watered ? 'Mark as not watered' : 'Mark as watered',
-            onPressed: onToggle,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            icon: Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(color: SproutColors.green, width: 2),
-              ),
-              child: watered ? const SproutIcon('check') : null,
+              ],
             ),
           ),
         ),
+        if (!model.loading && model.error == null && model.plants.isEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.all(24),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.local_florist_outlined,
+                    size: 56,
+                    color: SproutColors.green,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Your garden starts here',
+                    style: sproutText(20, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('Tap + to add your first plant.'),
+                ],
+              ),
+            ),
+          ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: MediaQuery.sizeOf(context).width > 700 ? 3 : 2,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              mainAxisExtent:
+                  250 + (MediaQuery.textScalerOf(context).scale(16) - 16) * 4,
+            ),
+            itemCount: model.plants.length,
+            itemBuilder: (context, index) =>
+                _PlantCard(plant: model.plants[index]),
+          ),
+        ),
       ],
-    ),
-  );
+    );
+  }
 }
 
 class _AddPlantButton extends StatelessWidget {
@@ -236,92 +264,61 @@ class _AddPlantButton extends StatelessWidget {
   );
 }
 
-class _Plant {
-  const _Plant(this.name, this.species, this.days, this.asset);
-
-  final String name;
-  final String species;
-  final int days;
-  final String asset;
-}
-
-const _plants = [
-  _Plant('Monstera', 'Monstera Deliciosa', 3, 'monstera'),
-  _Plant('Snake Plant', 'Sansevieria', 10, 'snake-plant'),
-  _Plant('Fiddle Leaf', 'Ficus Lyrata', 7, 'fiddle-leaf'),
-  _Plant('Pothos', 'Epipremnum', 5, 'pothos'),
-];
-
 class _PlantCard extends StatelessWidget {
   const _PlantCard({required this.plant});
-
-  final _Plant plant;
-
+  final Plant plant;
   @override
   Widget build(BuildContext context) => Material(
     color: Colors.white,
+    clipBehavior: Clip.antiAlias,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
       side: const BorderSide(color: SproutColors.border),
     ),
-    clipBehavior: Clip.antiAlias,
     child: InkWell(
-      key: ValueKey('plant-${plant.asset}'),
-      onTap: () => showDemoMessage(context, laterLabMessage),
-      child: Semantics(
-        button: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Image.asset(
-              'assets/images/${plant.asset}.png',
-              width: double.infinity,
-              height: 130,
-              fit: BoxFit.cover,
-              excludeFromSemantics: true,
-            ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    plant.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sproutText(15, weight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    plant.species,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sproutText(12, color: SproutColors.muted),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const SproutIcon('droplet-card'),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          'Every ${plant.days} days',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sproutText(
-                            12,
-                            weight: FontWeight.w600,
-                            color: SproutColors.muted,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
+      key: ValueKey('plant-${plant.id}'),
+      onTap: () => Navigator.push(
+        context,
+        CupertinoPageRoute<void>(
+          builder: (_) => PlantDetailScreen(id: plant.id),
         ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PlantPhoto(photo: plant.photo, height: 130),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  plant.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sproutText(15, weight: FontWeight.w700),
+                ),
+                Text(
+                  plant.species,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sproutText(12, color: SproutColors.muted),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Every ${plant.interval} days',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sproutText(
+                    12,
+                    weight: FontWeight.w600,
+                    color: SproutColors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     ),
   );
