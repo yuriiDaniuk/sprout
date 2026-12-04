@@ -1,0 +1,43 @@
+name: Sprout iOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-simulator:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.2'
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze
+      - name: Test
+        run: flutter test
+      - name: Build dev for iOS Simulator
+        run: flutter build ios --simulator --debug --flavor dev
+      - name: Package simulator app
+        run: |
+          app=build/ios/iphonesimulator/Runner.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")" = 'Sprout Dev'
+          ditto -c -k --sequesterRsrc --keepParent "$app" Sprout-dev-iOS-Simulator.zip
+      - name: Upload simulator build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sprout-dev-iOS-Simulator
+          path: Sprout-dev-iOS-Simulator.zip
+          if-no-files-found: error
+          retention-days: 14
