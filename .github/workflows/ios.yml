@@ -28,7 +28,12 @@ jobs:
       - name: Test
         run: flutter test
       - name: Build dev for iOS Simulator
-        run: flutter build ios --simulator --debug --flavor dev
+        run: |
+          if ! flutter build ios --simulator --debug --flavor dev > "$RUNNER_TEMP/ios-build.log" 2>&1; then
+            tail -80 "$RUNNER_TEMP/ios-build.log"
+            while IFS= read -r line; do echo "::error::$line"; done < <(grep -iE 'error:|error \(xcode\)|could not|not found' "$RUNNER_TEMP/ios-build.log" | tail -8)
+            exit 1
+          fi
       - name: Package simulator app
         run: |
           app=build/ios/iphonesimulator/Runner.app
