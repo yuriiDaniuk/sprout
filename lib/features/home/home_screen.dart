@@ -29,7 +29,7 @@ class HomeScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Hello, ${user.firstName}',
+                  'Hi, ${user.firstName}',
                   style: sproutText(28, weight: FontWeight.w800),
                 ),
                 if (model.showingCachedCatalogue)
